@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adaptif Aydınlatma Simülatörü</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab bench instrument for a capstone team, calm and exact
+   IDEA the physical maket at night: six lamp posts, six IR gates, toy car and figure
+   PICTURE live top view of the 150 cm road, lamp glow = PWM duty, sensors flash on contact
+   COLOUR white ground, navy ink #1F3A68, lamp gold #C9A227, signal red #C0392B; night #0d1426
+   TYPE Source Serif 4 titles + Source Sans 3 interface
+   LAYOUT laptop: road picture left, controls right, energy chart and log beneath; phone: title, road, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1426);--panel:light-dark(#f4f6fa,#152039);--line:light-dark(#d5dbe6,#2a3a5e);--ink:light-dark(#14213d,#e9edf5);--soft:light-dark(#4b5873,#a9b4c9);--navy:light-dark(#1F3A68,#9fb8e6);--gold:#C9A227;--red:#C0392B}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;color:var(--navy);margin:0;line-height:1.08;letter-spacing:-.01em}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 32px;align-items:end;padding-bottom:12px}
+h1{font-size:clamp(28px,3.6vw,44px);text-wrap:balance}
+.sub{color:var(--soft);margin:6px 0 0;max-width:62ch}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,auto));gap:10px 28px}
+.kpi b{display:block;font:700 clamp(24px,2.6vw,34px)/1.05 "Source Serif 4",serif;color:var(--navy);white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi span{font-size:14px;color:var(--soft);white-space:nowrap}
+.kpi.save b{color:var(--gold)}
+@media(max-width:760px){.top{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}.kpi b{font-size:clamp(17px,4.8vw,30px);white-space:normal}.kpi span{white-space:normal;font-size:13px}}
+</style>
+<header class="band wrap top">
+ <div>
+  <h1>Adaptif yol aydınlatması: sanal maket</h1>
+  <p class="sub">Proje planındaki algoritma birebir çalışır: IR sensör olayları → yön, hız ve sınıf → PWM parlaklık profili. Sabit ve adaptif aydınlatmanın enerjisi aynı trafikle aynı anda hesaplanır.</p>
+ </div>
+ <div class="kpis">
+  <div class="kpi save"><b id="kSave">–</b><span>net tasarruf</span></div>
+  <div class="kpi"><b id="kPow">–</b><span>anlık güç (sabit 19,2 W)</span></div>
+  <div class="kpi"><b id="kE">–</b><span>enerji adaptif / sabit</span></div>
+ </div>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;padding-top:0}
+.fig{position:relative;height:clamp(270px,33vw,410px);border-radius:10px;overflow:hidden;background:#0b1530}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--soft);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.panel h2{font-size:20px;margin-bottom:10px}
+.grp{margin-bottom:14px}
+.grp>label,.lbl{display:flex;justify-content:space-between;font-size:14px;font-weight:600;color:var(--ink);margin-bottom:4px}
+.lbl output,.grp>label output{font-variant-numeric:tabular-nums;color:var(--navy);white-space:nowrap}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button,select{font:600 15px "Source Sans 3",sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:0 10px}
+button:hover{border-color:var(--navy)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button.pri{background:var(--navy);color:var(--bg);border-color:var(--navy)}
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--navy);color:var(--bg)}
+select{width:100%;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--navy);height:28px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:36px}
+.chk input{width:20px;height:20px;accent-color:var(--navy)}
+details summary{cursor:pointer;font-weight:700;color:var(--navy);min-height:36px;display:flex;align-items:center}
+@media(max-width:980px){.main{grid-template-columns:1fr}}
+</style>
+<section class="band wrap main">
+ <div>
+  <div class="fig"><canvas id="road" aria-label="Maket yolunun üstten görünümü"></canvas></div>
+  <div class="legend">
+   <span><i style="background:#C9A227"></i>lamba parlaklığı = PWM görev oranı</span>
+   <span><i style="background:#ff6b5a"></i>IR sensör tetiklendi</span>
+   <span><i style="background:#e8eef8"></i>etiket: kontrolcünün tahmini (sınıf, hız, yön)</span>
+  </div>
+  <div class="panel chartp">
+  <h2>Güç: son 60 saniye</h2>
+  <div class="chart"><canvas id="pc" aria-label="Sabit ve adaptif güç grafiği"></canvas></div>
+  <div class="stats">
+   <div><b id="sN">0</b><span>izlenen geçiş</span></div>
+   <div><b id="sD">–</b><span>yön doğruluğu</span></div>
+   <div><b id="sC">–</b><span>sınıf doğruluğu</span></div>
+   <div><b id="sV">–</b><span>ort. hız hatası</span></div>
+   <div><b id="sA">0</b><span>karışan iz</span></div>
+  </div>
+ </div>
+ </div>
+ <aside class="panel" aria-label="Kontroller">
+  <h2>Kontrol</h2>
+  <div class="grp"><span class="lbl">Görünüm</span>
+   <div class="seg"><button id="mAd" aria-pressed="true">Adaptif</button><button id="mSb" aria-pressed="false">Sabit %100</button></div></div>
+  <div class="grp"><span class="lbl">Nesne ekle</span>
+   <div class="btns"><button id="aR">Araç →</button><button id="aL">← Araç</button><button id="pR">Yaya →</button><button id="pL">← Yaya</button></div></div>
+  <div class="grp"><label for="vc">Araç hızı <output id="vcO"></output></label><input type="range" id="vc" min="30" max="120" value="70"></div>
+  <div class="grp"><label for="vp">Yaya hızı <output id="vpO"></output></label><input type="range" id="vp" min="4" max="15" value="8"></div>
+  <div class="grp"><label for="tr">Sürekli trafik</label>
+   <select id="tr"><option value="0">Yok (yalnız elle)</option><option value="5">Düşük – 10 dk'da 5 geçiş</option><option value="20" selected>Orta – 10 dk'da 20 geçiş</option><option value="60">Yüksek – 10 dk'da 60 geçiş</option></select></div>
+  <div class="grp"><label for="sp">Simülasyon hızı <output id="spO"></output></label><input type="range" id="sp" min="0" max="5" value="1" step="1"></div>
+  <div class="grp btns"><button class="pri" id="test">10 dk testi başlat</button><button id="rst">Sıfırla</button></div>
+  <details><summary>Algoritma parametreleri</summary>
+   <div class="grp"><label for="pvt">Hız eşiği v_eşik <output id="pvtO"></output></label><input type="range" id="pvt" min="10" max="60" value="25"></div>
+   <div class="grp"><label for="plt">Uzunluk eşiği L_eşik <output id="pltO"></output></label><input type="range" id="plt" min="2" max="8" value="5" step="0.5"></div>
+   <div class="grp"><label for="pto">Öngörü süresi T_ön <output id="ptoO"></output></label><input type="range" id="pto" min="0.2" max="1.5" value="0.5" step="0.1"></div>
+   <div class="grp"><label for="pid">Boşta seviyesi <output id="pidO"></output></label><input type="range" id="pid" min="0" max="50" value="20" step="5"></div>
+   <div class="grp"><label for="pjt">Sensör zamanlama gürültüsü <output id="pjtO"></output></label><input type="range" id="pjt" min="0" max="30" value="5"></div>
+   <label class="chk"><input type="checkbox" id="pst"> Yaya S3–S4 arasında 4 s durur (zaman aşımı testi)</label>
+  </details>
+ </aside>
+</section>
+
+<style>
+.chartp{margin-top:14px}.chart{position:relative;height:230px}
+.chart>canvas{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 0}
+.stats div{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.stats b{display:block;font-size:20px;color:var(--navy);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats span{font-size:13px;color:var(--soft)}
+#log{height:520px;overflow-y:auto;margin:0;padding:0;list-style:none;font-size:14px}
+#log li{padding:5px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:4.2em 1fr;gap:8px}
+#log time{color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:760px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:460px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+
+<style>
+.res{padding-top:0;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:20px}
+@media(max-width:980px){.res{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--soft);font-weight:600;font-size:14px}
+.note{color:var(--soft);font-size:14px;max-width:80ch}
+.algo{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:18px}
+.algo p{margin:4px 0 0;font-size:15px}
+.algo h3{margin:0;font-size:16px;color:var(--navy)}
+@media(max-width:760px){.algo{grid-template-columns:1fr}}
+</style>
+<section class="band wrap res">
+ <div class="panel">
+  <h2>10 dakikalık test sonuçları</h2>
+  <div class="scroll"><table><thead><tr><th>Trafik</th><th>Geçiş</th><th>E sabit (Wh)</th><th>E adaptif (Wh)</th><th>Brüt tasarruf</th><th>Net tasarruf</th><th>Sınıf doğr.</th><th>Hız hatası</th><th>Karışan iz</th></tr></thead>
+  <tbody id="rt"><tr><td colspan="9" style="text-align:left;color:var(--soft)">Henüz test yok. Trafik seviyesini seçip “10 dk testi başlat”a basın; test 20× hızda yaklaşık 30 saniye sürer.</td></tr></tbody></table></div>
+  <p class="note">Model varsayımları: segment başına 3,2 W (2835 şerit, 9,6 W/m × 0,33 m), kontrol + sensör tüketimi 1,65 W (yalnız adaptif sisteme eklenir), Δx = 25 cm. Net tasarruf = 1 − (E<sub>LED,adaptif</sub> + E<sub>kontrol</sub>) / E<sub>LED,sabit</sub>. Hız hatası her istasyon geçişinde gerçek hızla karşılaştırılır; “karışan iz”, kontrolcünün iki farklı nesneyi aynı nesne sandığı durum sayısıdır (gerçek sistemde de görülebilecek bir sınır). Bu değerler örnek varsayımdır; maket kurulunca INA219 ölçümleriyle değiştirilmelidir.</p>
+  <div class="algo">
+   <div><h3>Algılama</h3><p>Her IR girişinde yükselen ve düşen kenar zaman damgalanır. Ardışık iki istasyon arası v = Δx/Δt; sensör önünde kalma süresinden L = v·t<sub>kapalı</sub>.</p></div>
+   <div><h3>Sınıflandırma ve profil</h3><p>v &gt; v_eşik ve L &gt; L_eşik ise araç. Yaya: 100/60/30. Araç: N = yuvarla(v·T_ön/Δx), 1–3 lamba önden %100, sonra 60 ve 30.</p></div>
+   <div><h3>Birleştirme ve rampa</h3><p>Her lambaya isteklerin en büyüğü verilir. Yükselme 100 ms, düşüş 1,5 s. Beklenen sürenin 2 katında sonraki sensör gelmezse düzen 5 s tutulur, sonra söner.</p></div>
+  </div>
+ </div>
+ <div class="panel">
+  <h2>Olay günlüğü</h2>
+  <ul id="log" aria-live="off"></ul>
+ </div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const DX=25, NS=6, XS=[...Array(NS)].map((_,i)=>12.5+DX*i), PSEG=3.2, PCTL=1.65, H=0.004;
+const SPEEDS=[0.5,1,2,5,10,20];
+const P={vth:25,Lth:5,Ton:0.5,idle:20,jit:5,pause:false};
+const fmt=(n,d=1)=>n.toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d});
+let t,objs,trs,evq,prevCov,duty,E,chartBuf,stats,logArr,nextId,nextTr,lastSample,view='ad',spIdx=1,test=null;
+
+function reset(){
+ t=0;objs=[];trs=[];evq=[];prevCov=Array(NS).fill(false);duty=Array(NS).fill(P.idle);
+ E={ad:0,ctl:0,sb:0};chartBuf=[];stats={n:0,dirOk:0,dirN:0,clsOk:0,clsN:0,verr:[],assoc:0};
+ logArr=[];nextId=1;nextTr=1;lastSample=-1;renderLog();
+}
+function log(msg){logArr.unshift([t,msg]);if(logArr.length>80)logArr.pop();logDirty=true}
+let logDirty=false;
+function renderLog(){$('log').innerHTML=logArr.map(([tt,m])=>`<li><time>${fmt(tt,1)} s</time><span>${m}</span></li>`).join('');logDirty=false}
+
+function spawn(type,dir,v){
+ const len=type==='car'?9:2.5;
+ const o={id:nextId++,type,dir,v,len,x:dir>0?-12:162,pauseAt:null,pauseLeft:0,paused:false};
+ if(type==="ped"&&P.pause)o.pauseAt=75;
+ objs.push(o);
+}
+
+/* ---------- controller: sees only sensor events ---------- */
+function onRise(i,tt,objId){
+ let best=null,bd=1e9;
+ for(const r of trs){
+  if(r.state==='cikis')continue;
+  const d=i-r.last; if(Math.abs(d)!==1)continue;
+  if(r.dir!==0&&d!==r.dir)continue;
+  const gap=tt-r.tLast;let score;
+  if(r.v){const ratio=gap*r.v/DX;const hi=Math.max(2,2/(DX/r.v))+(r.state==='bekle'?5*r.v/DX:0.3);
+   if(ratio<0.6||ratio>hi)continue;score=Math.abs(Math.log(ratio))}
+  else{if(gap>8||DX/gap>150||DX/gap<3)continue;if(r.tcFirst!=null){const Lc=DX/gap*r.tcFirst;if(Lc<1||Lc>15)continue}score=1+gap/8}
+  if(score<bd){bd=score;best=r}
+ }
+ if(best){
+  const d=i-best.last,vNew=DX/(tt-best.tLast);
+  const o=objs.find(q=>q.id===objId)||ghosts[objId];
+  if(objId!==best.obj)stats.assoc++;else if(o)stats.verr.push(Math.abs(vNew-o.v)/o.v);
+  best.obj=objId;
+  best.v=best.v?0.5*(best.v+vNew):vNew;best.dir=d;best.last=i;best.tLast=tt;best.state='aktif';best.rise[i]=tt;
+  if(best.L==null&&best.tcFirst!=null){best.L=best.v*best.tcFirst;classify(best)}
+  log(`S${i+1} ↑ #${best.id}: yön ${d>0?'→':'←'}, v = ${fmt(best.v,0)} cm/s`);
+ }else{
+  const r={id:nextTr++,last:i,tLast:tt,dir:i===0?1:i===NS-1?-1:0,v:null,L:null,tcFirst:null,cls:'?',state:'aktif',tState:tt,rise:{[i]:tt},obj:objId};
+  trs.push(r);log(`S${i+1} ↑ yeni nesne #${r.id}${r.dir?'':' (yön henüz bilinmiyor)'}`);
+ }
+}
+function onFall(i,tt){
+ let r=null;for(const c of trs)if(c.last===i&&c.state!=='cikis'&&(!r||c.tLast>r.tLast))r=c;
+ if(!r||r.rise[i]==null)return;
+ const tc=tt-r.rise[i];
+ if(r.v){r.L=r.v*tc;classify(r)}else r.tcFirst=tc;
+ if((i===NS-1&&r.dir===1)||(i===0&&r.dir===-1)){r.state='cikis';r.tState=tt}
+}
+function classify(r){
+ const c=(r.v>P.vth&&r.L>P.Lth)?'ARAÇ':'YAYA';
+ if(c!==r.cls){r.cls=c;log(`#${r.id} sınıf: <b>${c}</b> (v = ${fmt(r.v,0)} cm/s, L = ${fmt(r.L,1)} cm)`)}
+}
+function close(r){
+ const o=objs.find(q=>q.id===r.obj)||ghosts[r.obj];
+ if(o&&r.v){
+  stats.n++;stats.dirN++;if(r.dir===o.dir)stats.dirOk++;
+  if(r.cls!=='?'){stats.clsN++;if((r.cls==='ARAÇ')===(o.type==='car'))stats.clsOk++}
+ }
+}
+const ghosts={};
+function housekeeping(){
+ for(const r of trs){
+  if(r.state==='aktif'){
+   const lim=r.v&&r.dir?Math.max(2*DX/r.v,r.cls==='ARAÇ'?0.5:2):8;
+   if(t-r.tLast>lim&&!prevCov[r.last]){r.state='bekle';r.tState=t;log(`#${r.id} beklenen sensöre ulaşmadı: düzen 5 s tutuluyor`)}
+  }
+ }
+ trs=trs.filter(r=>{
+  const done=(r.state==='bekle'&&t-r.tState>5)||(r.state==='cikis'&&t-r.tState>0.4);
+  if(done)close(r);return !done;
+ });
+}
+function requests(){
+ const q=Array(NS).fill(0),set=(j,v)=>{if(j>=0&&j<NS)q[j]=Math.max(q[j],v)};
+ for(const r of trs){
+  let p=r.last;
+  if(r.state==='aktif'&&r.v&&r.dir)p=r.last+r.dir*Math.round(Math.min(r.v*(t-r.tLast)/DX,1));
+  if(r.state==='cikis'){set(p,100);continue}
+  if(r.cls==='ARAÇ'&&r.dir){
+   const N=Math.min(3,Math.max(1,Math.round(r.v*P.Ton/DX)));
+   for(let k=0;k<=N;k++)set(p+k*r.dir,100);set(p+(N+1)*r.dir,60);set(p+(N+2)*r.dir,30);
+  }else if(r.dir){set(p,100);set(p+r.dir,60);set(p+2*r.dir,30)}
+  else{set(p,100);set(p-1,60);set(p+1,60)}
+ }
+ return q;
+}
+
+/* ---------- physics + time step ---------- */
+function step(){
+ t+=H;
+ const rate=+$('tr').value/600;
+ if(rate&&Math.random()<rate*H){const car=Math.random()<0.4;spawn(car?'car':'ped',Math.random()<0.5?1:-1,car?40+Math.random()*60:6+Math.random()*6)}
+ for(const o of objs){
+  if(o.paused){o.pauseLeft-=H;if(o.pauseLeft<=0)o.paused=false;continue}
+  const nx=o.x+o.dir*o.v*H;
+  if(o.pauseAt!=null&&(o.x-o.pauseAt)*(nx-o.pauseAt)<=0){o.paused=true;o.pauseLeft=4;o.pauseAt=null}
+  o.x=nx;
+ }
+ objs=objs.filter(o=>{const keep=o.x>-15&&o.x<165;if(!keep){ghosts[o.id]=o}return keep});
+ for(let i=0;i<NS;i++){
+  let cov=false,who=null;for(const o of objs)if(Math.abs(o.x-XS[i])<=o.len/2){cov=true;who=o.id}
+  if(cov!==prevCov[i]){evq.push({i,rise:cov,t:t+Math.random()*P.jit/1000,obj:who});prevCov[i]=cov}
+ }
+ if(evq.length){evq.sort((a,b)=>a.t-b.t);while(evq.length&&evq[0].t<=t){const e=evq.shift();e.rise?onRise(e.i,e.t,e.obj):onFall(e.i,e.t)}}
+ housekeeping();
+ const q=requests();
+ for(let j=0;j<NS;j++){
+  const tg=Math.max(P.idle,q[j]),d=tg-duty[j];
+  duty[j]+=d>0?Math.min(d,1000*H):Math.max(d,-66.7*H);
+ }
+ const pAd=duty.reduce((a,b)=>a+b,0)/100*PSEG;
+ E.ad+=pAd*H/3600;E.ctl+=PCTL*H/3600;E.sb+=NS*PSEG*H/3600;
+ if(t-lastSample>=0.25){lastSample=t;chartBuf.push([t,pAd+PCTL]);while(chartBuf.length&&chartBuf[0][0]<t-60)chartBuf.shift()}
+ if(test&&t>=test.end)finishTest();
+}
+
+/* ---------- drawing ---------- */
+const cv=$('road'),cx=cv.getContext('2d');let W=0,Hh=0;
+const pcv=$('pc'),px=pcv.getContext('2d');let PW=0,PH=0;
+function fit(){
+ const dpr=window.devicePixelRatio||1;
+ W=cv.clientWidth;Hh=cv.clientHeight;cv.width=W*dpr;cv.height=Hh*dpr;cx.setTransform(dpr,0,0,dpr,0,0);
+ PW=pcv.clientWidth;PH=pcv.clientHeight;pcv.width=PW*dpr;pcv.height=PH*dpr;px.setTransform(dpr,0,0,dpr,0,0);
+}
+const roR=new ResizeObserver(fit);roR.observe(cv);roR.observe(pcv);
+function draw(){
+ const ml=Math.max(16,W*0.03),X=c=>ml+(c+6)/162*(W-2*ml),sc=(W-2*ml)/162;
+ const rT=Hh*0.27,rB=Hh*0.80,side=Hh*0.69;
+ const g=cx.createLinearGradient(0,0,0,Hh);g.addColorStop(0,'#081128');g.addColorStop(1,'#111f40');
+ cx.fillStyle=g;cx.fillRect(0,0,W,Hh);
+ cx.fillStyle='#1b2333';cx.fillRect(X(-6),rT,X(156)-X(-6),side-rT);
+ cx.fillStyle='#262f42';cx.fillRect(X(-6),side,X(156)-X(-6),rB-side);
+ cx.strokeStyle='#cfd6e4';cx.lineWidth=2;cx.setLineDash([sc*5,sc*5]);cx.beginPath();cx.moveTo(X(-6),(rT+side)/2);cx.lineTo(X(156),(rT+side)/2);cx.stroke();cx.setLineDash([]);
+ const shown=view==='sb'?Array(NS).fill(100):duty;
+ cx.globalCompositeOperation='lighter';
+ for(let i=0;i<NS;i++){
+  const a=shown[i]/100,cxp=X(XS[i]),cy=rT+(rB-rT)*0.42,rx=sc*19,ry=(rB-rT)*0.62;
+  cx.save();cx.translate(cxp,cy);cx.scale(rx/ry,1);
+  const rg=cx.createRadialGradient(0,0,0,0,0,ry);rg.addColorStop(0,`rgba(255,214,120,${0.85*a})`);rg.addColorStop(0.55,`rgba(201,162,39,${0.35*a})`);rg.addColorStop(1,'rgba(201,162,39,0)');
+  cx.fillStyle=rg;cx.beginPath();cx.arc(0,0,ry,0,7);cx.fill();cx.restore();
+ }
+ cx.globalCompositeOperation='source-over';
+ for(let i=0;i<NS;i++){
+  const xp=X(XS[i]),a=shown[i]/100;
+  cx.strokeStyle='#8794ad';cx.lineWidth=3;cx.beginPath();cx.moveTo(xp,rT-4);cx.lineTo(xp,Hh*0.15);cx.stroke();
+  cx.fillStyle=`rgb(${110+145*a|0},${110+104*a|0},${120*(1-a)+40|0})`;cx.beginPath();cx.ellipse(xp,Hh*0.15,Math.max(9,sc*4),5,0,0,7);cx.fill();
+  cx.font='700 14px "Source Sans 3",sans-serif';cx.textAlign='center';cx.fillStyle='#f3e7c0';
+  if(W<560){cx.fillText(`L${i+1}`,xp,Hh*0.055);cx.fillText(`%${Math.round(shown[i])}`,xp,Hh*0.055+16)}else cx.fillText(`L${i+1}  %${Math.round(shown[i])}`,xp,Hh*0.08);
+  const on=prevCov[i];
+  cx.strokeStyle=on?'rgba(255,107,90,.95)':'rgba(255,107,90,.28)';cx.lineWidth=on?2.5:1.2;cx.setLineDash([4,4]);
+  cx.beginPath();cx.moveTo(xp,rB+6);cx.lineTo(xp,rT);cx.stroke();cx.setLineDash([]);
+  cx.fillStyle=on?'#ff6b5a':'#3a4a6e';cx.fillRect(xp-7,rB+6,14,11);
+  cx.fillStyle='#c9d3e6';cx.fillText(`S${i+1}`,xp,Math.min(Hh-6,rB+36));
+ }
+ for(const o of objs){
+  const xp=X(o.x);
+  if(o.type==='car'){
+   const y=o.dir>0?(rT+side)/2+(side-rT)*0.26:(rT+side)/2-(side-rT)*0.26,L=o.len*sc,w=Math.max(12,(side-rT)*0.26);
+   cx.fillStyle='#e8eef8';cx.beginPath();cx.roundRect(xp-L/2,y-w/2,L,w,4);cx.fill();
+   cx.fillStyle='#ffe9a3';const fx=xp+o.dir*(L/2-3);cx.fillRect(fx-2,y-w/2+2,4,4);cx.fillRect(fx-2,y+w/2-6,4,4);
+  }else{
+   const y=side+(rB-side)*(o.dir>0?0.65:0.35),r=Math.max(5,o.len*sc/2);
+   cx.fillStyle='#ffd27a';cx.beginPath();cx.arc(xp,y,r,0,7);cx.fill();
+   if(o.paused){cx.fillStyle='#ffd27a';cx.font='700 13px "Source Sans 3"';cx.fillText('durdu',xp,y-r-4)}
+  }
+ }
+ cx.font='700 13px "Source Sans 3",sans-serif';
+ trs.forEach((r,k)=>{
+  const xp=X(XS[r.last]),y=rT+16+(k%3)*20;
+  const s=`#${r.id} ${r.cls} ${r.v?fmt(r.v,0)+' cm/s':''} ${r.dir>0?'→':r.dir<0?'←':'?'}${r.state==='bekle'?' (bekle)':''}`;
+  const w=cx.measureText(s).width+12,x0=Math.min(Math.max(4,xp-w/2),W-w-4);
+  cx.fillStyle='rgba(232,238,248,.92)';cx.beginPath();cx.roundRect(x0,y-12,w,18,9);cx.fill();
+  cx.fillStyle='#14213d';cx.textAlign='left';cx.fillText(s,x0+6,y+2);cx.textAlign='center';
+ });
+}
+function drawChart(){
+ const ink=getComputedStyle(pcv).color,l=42,r=12,tp=12,b=26,w=PW-l-r,h=PH-tp-b,maxP=22,t0=t-60;
+ px.clearRect(0,0,PW,PH);px.font='13px "Source Sans 3",sans-serif';px.fillStyle=ink;px.strokeStyle='rgba(128,140,160,.3)';px.lineWidth=1;
+ const Y=p=>tp+h-p/maxP*h,Xc=tt=>l+(tt-t0)/60*w;
+ px.textAlign='right';for(const p of [0,5,10,15,20]){px.beginPath();px.moveTo(l,Y(p));px.lineTo(l+w,Y(p));px.stroke();px.fillText(p+' W',l-6,Y(p)+4)}
+ px.textAlign='center';for(let s=0;s<=60;s+=PW<520?30:15)px.fillText(`−${60-s} s`,l+s/60*w,PH-6);
+ px.strokeStyle='#8a94a6';px.lineWidth=2;px.setLineDash([6,4]);px.beginPath();px.moveTo(l,Y(19.2));px.lineTo(l+w,Y(19.2));px.stroke();px.setLineDash([]);
+ px.textAlign='left';px.fillStyle='#8a94a6';px.fillText('sabit 19,2 W',l+6,Y(19.2)-6);
+ if(chartBuf.length>1){
+  px.beginPath();chartBuf.forEach(([tt,p],k)=>k?px.lineTo(Xc(tt),Y(p)):px.moveTo(Xc(tt),Y(p)));
+  px.lineTo(Xc(chartBuf.at(-1)[0]),Y(0));px.lineTo(Xc(chartBuf[0][0]),Y(0));px.closePath();px.fillStyle='rgba(201,162,39,.25)';px.fill();
+  px.beginPath();chartBuf.forEach(([tt,p],k)=>k?px.lineTo(Xc(tt),Y(p)):px.moveTo(Xc(tt),Y(p)));px.strokeStyle='#C9A227';px.lineWidth=2.5;px.stroke();
+  const last=chartBuf.at(-1)[1];px.fillStyle='#a8831a';px.font='700 13px "Source Sans 3"';px.textAlign='right';px.fillText(`adaptif ${fmt(last)} W`,l+w-4,Math.max(tp+12,Y(last)-8));
+ }
+}
+function ui(){
+ const net=E.sb?1-(E.ad+E.ctl)/E.sb:0,pNow=duty.reduce((a,b)=>a+b,0)/100*PSEG+PCTL;
+ $('kSave').textContent=E.sb?'%'+fmt(net*100):'–';
+ $('kPow').textContent=fmt(pNow)+' W';
+ $('kE').textContent=`${fmt(E.ad+E.ctl,2)} / ${fmt(E.sb,2)} Wh`;
+ $('sN').textContent=stats.n;$('sA').textContent=stats.assoc;
+ $('sD').textContent=stats.dirN?'%'+fmt(100*stats.dirOk/stats.dirN,0):'–';
+ $('sC').textContent=stats.clsN?'%'+fmt(100*stats.clsOk/stats.clsN,0):'–';
+ $('sV').textContent=stats.verr.length?'%'+fmt(100*stats.verr.reduce((a,b)=>a+b,0)/stats.verr.length):'–';
+ if(logDirty)renderLog();
+ $('test').textContent=test?`Test: ${fmt(Math.max(0,test.end-t),0)} s kaldı`:'10 dk testi başlat';
+}
+
+/* ---------- tests ---------- */
+const results=[];
+function startTest(){
+ if(test)return;
+ const keepTr=$('tr').value==='0'?'20':$('tr').value;$('tr').value=keepTr;
+ reset();test={end:600,lvl:$('tr').selectedOptions[0].textContent.split(' –')[0],prevSp:spIdx};
+ setSpeed(5);log(`10 dakikalık test başladı (${test.lvl} trafik)`);
+}
+function finishTest(){
+ for(const r of [...trs])close(r);
+ const net=1-(E.ad+E.ctl)/E.sb,gross=1-E.ad/E.sb;
+ results.unshift([test.lvl,stats.n,E.sb,E.ad+E.ctl,gross,net,stats.clsN?stats.clsOk/stats.clsN:null,stats.verr.length?stats.verr.reduce((a,b)=>a+b,0)/stats.verr.length:null,stats.assoc]);
+ $('rt').innerHTML=results.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${fmt(r[2],2)}</td><td>${fmt(r[3],2)}</td><td>%${fmt(r[4]*100)}</td><td><b>%${fmt(r[5]*100)}</b></td><td>${r[6]==null?'–':'%'+fmt(r[6]*100,0)}</td><td>${r[7]==null?'–':'%'+fmt(r[7]*100)}</td><td>${r[8]}</td></tr>`).join('');
+ log(`Test bitti: net tasarruf %${fmt(net*100)}`);setSpeed(test.prevSp);test=null;
+}
+
+/* ---------- controls ---------- */
+function setSpeed(i){spIdx=i;$('sp').value=i;$('spO').textContent=SPEEDS[i]+'×'}
+const bind=(id,key,unit,d=0)=>{const el=$(id),o=$(id+'O');const f=()=>{P[key]=+el.value;o.textContent=fmt(+el.value,d)+unit};el.addEventListener('input',f);f()};
+bind('pvt','vth',' cm/s');bind('plt','Lth',' cm',1);bind('pto','Ton',' s',1);bind('pid','idle',' %');bind('pjt','jit',' ms');
+const sl=(id,u)=>{const f=()=>$(id+'O').textContent=$(id).value+u;$(id).addEventListener('input',f);f()};sl('vc',' cm/s');sl('vp',' cm/s');
+$('pst').addEventListener('change',e=>P.pause=e.target.checked);
+$('sp').addEventListener('input',e=>setSpeed(+e.target.value));
+$('aR').onclick=()=>spawn('car',1,+$('vc').value);$('aL').onclick=()=>spawn('car',-1,+$('vc').value);
+$('pR').onclick=()=>spawn('ped',1,+$('vp').value);$('pL').onclick=()=>spawn('ped',-1,+$('vp').value);
+$('test').onclick=startTest;$('rst').onclick=()=>{test=null;reset()};
+const setView=v=>{view=v;$('mAd').setAttribute('aria-pressed',v==='ad');$('mSb').setAttribute('aria-pressed',v==='sb')};
+$('mAd').onclick=()=>setView('ad');$('mSb').onclick=()=>setView('sb');
+
+reset();setSpeed(1);fit();
+spawn('car',1,70);setTimeout(()=>spawn('ped',-1,9),300);
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(0.05,(now-last)/1000);last=now;
+ let n=Math.round(dt*SPEEDS[spIdx]/H);while(n-->0)step();
+ draw();drawChart();ui();requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
